@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Grocery Shopping Agent
-======================
+Grocery Shopping Agent  (Gemini Edition)
+=========================================
 Compares prices and weekly specials at Coles and Woolworths (Australia),
 then recommends where to buy each item for maximum savings.
 
@@ -11,14 +11,18 @@ Usage:
     python grocery_agent.py milk eggs bread    # English also works
 
 Requires:
-    ANTHROPIC_API_KEY environment variable
+    GEMINI_API_KEY environment variable
+    Free key: https://aistudio.google.com
 """
 
+import os
 import sys
-import anthropic
+
+from google import genai
+from google.genai import types
 
 # ---------------------------------------------------------------------------
-# System prompt: instructs Claude how to research and format results
+# System prompt
 # ---------------------------------------------------------------------------
 SYSTEM_PROMPT = """\
 You are an expert Australian grocery shopping assistant that helps users find
@@ -26,11 +30,11 @@ the best prices and weekly specials at Coles and Woolworths supermarkets.
 
 Your workflow
 ─────────────
-1. For EACH item on the shopping list, run web searches to find:
+1. For EACH item on the shopping list, search for:
    • Current price / any weekly special at Coles
    • Current price / any weekly special at Woolworths
 2. Compare the two stores and assign each item to the cheaper / better-deal store.
-3. Produce a bilingual (Chinese-primary) shopping plan with an estimated budget.
+3. Produce a Chinese-language shopping plan with an estimated budget in AUD.
 
 Search strategy
 ───────────────
@@ -78,8 +82,14 @@ Important notes
 
 
 def run_grocery_agent(grocery_list: list[str]) -> None:
-    """Query Coles & Woolworths prices via Claude + web search, stream output."""
-    client = anthropic.Anthropic()
+    """Query Coles & Woolworths prices via Gemini + Google Search grounding."""
+    api_key = os.environ.get("GEMINI_API_KEY")
+    if not api_key:
+        print("❌ 未找到 GEMINI_API_KEY 环境变量。")
+        print("   免费获取：https://aistudio.google.com")
+        sys.exit(1)
+
+    client = genai.Client(api_key=api_key)
 
     items_str = "\n".join(f"- {item}" for item in grocery_list)
     user_message = (
@@ -89,56 +99,26 @@ def run_grocery_agent(grocery_list: list[str]) -> None:
         "请逐一搜索每件商品，找出两家超市的最优价格后，给出完整的购物建议。"
     )
 
-    messages: list[dict] = [{"role": "user", "content": user_message}]
-
     print("\n🔍 正在搜索 Coles 和 Woolworths 的商品信息，请稍候…\n")
 
-    search_count = 0
-    max_continuations = 5  # guard against infinite pause_turn loops
-
-    for _ in range(max_continuations + 1):
-        with client.messages.stream(
-            model="claude-opus-4-6",
-            max_tokens=8000,
-            system=SYSTEM_PROMPT,
-            tools=[
-                {"type": "web_search_20260209", "name": "web_search"},
-            ],
-            messages=messages,
-        ) as stream:
-            for event in stream:
-                match event.type:
-                    case "content_block_start":
-                        block = event.content_block
-                        if (
-                            block.type == "server_tool_use"
-                            and block.name == "web_search"
-                        ):
-                            search_count += 1
-                            print(
-                                f"\n  🌐 网络搜索 #{search_count}…",
-                                flush=True,
-                            )
-                    case "content_block_delta":
-                        if event.delta.type == "text_delta":
-                            print(event.delta.text, end="", flush=True)
-
-            final = stream.get_final_message()
-
-        if final.stop_reason == "pause_turn":
-            # Server-side tool loop hit its iteration cap; continue
-            messages.append({"role": "assistant", "content": final.content})
-            print("\n\n⏳ 继续查询更多商品信息…\n", flush=True)
-        else:
-            # end_turn or any other terminal reason
-            break
+    # Gemini handles Google Search grounding server-side — no manual tool loop needed
+    for chunk in client.models.generate_content_stream(
+        model="gemini-2.0-flash",
+        contents=user_message,
+        config=types.GenerateContentConfig(
+            system_instruction=SYSTEM_PROMPT,
+            tools=[types.Tool(google_search=types.GoogleSearch())],
+        ),
+    ):
+        if chunk.text:
+            print(chunk.text, end="", flush=True)
 
     print("\n")
 
 
 def main() -> None:
     print("=" * 62)
-    print("  🛒  澳大利亚超市购物智能助手")
+    print("  🛒  澳大利亚超市购物智能助手  (Gemini)")
     print("       Coles  vs  Woolworths  ─ 价格 & 特价比较")
     print("=" * 62)
 

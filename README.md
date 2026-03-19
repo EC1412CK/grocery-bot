@@ -17,10 +17,12 @@
 pip install -r requirements.txt
 ```
 
-### 2. 配置 API Key
+### 2. 配置 API Key（免费）
+
+前往 [Google AI Studio](https://aistudio.google.com) 免费获取 Key，无需绑定信用卡。
 
 ```bash
-export ANTHROPIC_API_KEY="your-api-key-here"
+export GEMINI_API_KEY="your-api-key-here"
 ```
 
 ### 3. 运行
@@ -82,6 +84,6 @@ python grocery_agent.py milk eggs bread chicken breast apples
 
 ## 技术说明
 
-- 使用 **Claude Opus 4.6** 模型
-- 通过内置 **Web Search** 工具实时抓取超市网站和特价目录
+- 使用 **Gemini 2.0 Flash** 模型（**免费**，无需信用卡）
+- 通过内置 **Google Search Grounding** 工具实时抓取超市网站和特价目录
 - 流式输出，边搜索边显示结果
